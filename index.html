@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#3390ec">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' wss://game.89-127-208-194.sslip.io ws://localhost:8790 ws://127.0.0.1:8790; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <title>Флаг и ловушка</title>
@@ -253,6 +253,11 @@ details.rules p{margin:8px 0 0;color:var(--hint);font-size:13px}
 .top>*{min-width:0}
 .badge{position:absolute;top:2px;right:0;min-width:17px;height:17px;border-radius:9px;background:var(--accent);color:var(--on-accent);font-size:10.5px;font-weight:700;line-height:17px;padding:0 4px;text-align:center}
 #bChat,#bChatClose{display:none}
+.quick{display:none;flex-wrap:wrap;gap:6px;padding:8px 10px 10px;border-top:1px solid var(--line)}
+body.online .quick{display:flex}
+.quick button{font:inherit;font-size:13px;border:0;border-radius:999px;padding:7px 11px;background:var(--pill);color:var(--text);cursor:pointer}
+.quick button:active{transform:scale(.95)}
+.invite{width:100%;font:inherit;font-size:14px;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--pill);color:var(--text);text-align:center}
 @media (max-width:820px){
   #bChat{display:grid}
   .chatcard{display:none}
@@ -340,8 +345,8 @@ details.rules{padding:8px 12px 10px}
 
 <div class="app">
   <div class="card top">
-    <div class="ava" aria-hidden="true">Б</div>
-    <div class="who"><div class="nm">Бот · Флаг и ловушка</div><div class="st" id="botst">в сети</div></div>
+    <div class="ava" id="oppAva" aria-hidden="true">Б</div>
+    <div class="who"><div class="nm" id="oppName">Бот · Флаг и ловушка</div><div class="st" id="botst">в сети</div></div>
     <div class="clock off" id="clock" title="Время на ход"><svg viewBox="0 0 38 38"><circle class="bgc" cx="19" cy="19" r="16"/><circle class="fg" id="clockC" cx="19" cy="19" r="16" stroke-dasharray="100.5" stroke-dashoffset="0"/></svg><b id="clockN"></b></div>
     <button class="ibtn" id="bChat" aria-label="Ход боя" title="Ход боя"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span class="badge" id="chatBadge" hidden></span></button>
     <button class="ibtn" id="bSound" aria-label="Звук"></button>
@@ -350,7 +355,7 @@ details.rules{padding:8px 12px 10px}
 
   <div class="main">
     <section class="card boardcard" aria-label="Игровая доска">
-      <div class="side"><span><span class="mk b"></span>Бот</span><span>бойцов: <b id="cntB">12</b></span></div>
+      <div class="side"><span><span class="mk b"></span><span id="oppLabel">Бот</span></span><span>бойцов: <b id="cntB">12</b></span></div>
       <div class="board" id="board"></div>
       <div class="side"><span><span class="mk p"></span><span id="meName">Ты</span></span><span>бойцов: <b id="cntP">12</b></span></div>
       <div class="pillrow"><div class="pill" id="pill" role="status" aria-live="polite"></div></div>
@@ -360,6 +365,7 @@ details.rules{padding:8px 12px 10px}
     <section class="card chatcard" aria-label="Ход боя">
       <div class="chathead">Ход боя <span id="turnNo"></span><button class="ibtn" id="bChatClose" aria-label="Закрыть ход боя"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="chat" id="chat"></div>
+      <div class="quick" id="quick" aria-label="Быстрые фразы"></div>
       <details class="rules">
         <summary>Правила</summary>
         <ol>
@@ -654,21 +660,33 @@ function renderBoard(){
 }
 function renderChrome(){
   $('cntP').textContent=count('p'); $('cntB').textContent=count('b');
-  const pill=$('pill'),act=$('actions'),st=$('botst');
+  const pill=$('pill'),act=$('actions'),st=$('botst'),on=NET.on;
   let text,go=false,ah='';
-  if(S.phase==='flag'){text='Нажми на бойца, который понесёт флаг 🚩';go=true;}
+  if(S.phase==='wait'){text='Ждём друга…';ah='<button class="btn" id="bInvite">Пригласить друга</button>';}
+  else if(S.phase==='flag'){text='Нажми на бойца, который понесёт флаг 🚩';go=true;if(!on)ah='<button class="btn sec" id="bFriend">Играть с другом</button>';}
   else if(S.phase==='trap'){text='Теперь выбери, где спрятать ловушку 🕳️';go=true;}
   else if(S.phase==='arrange'){text='Нажми на двух бойцов, чтобы поменять их местами';ah='<button class="btn sec" id="bShuffle">Перемешать</button><button class="btn" id="bStart">В бой!</button>';}
-  else if(S.phase==='play'){text=S.turn==='p'?(S.sel==null?'Твой ход: выбери бойца':'Куда идём?'):'Ход бота';}
-  else{text=S.winner==='p'?'Победа! 🎉':'Бот победил';go=S.winner==='p';ah='<button class="btn" id="bAgain">Сыграть ещё</button>';}
+  else if(S.phase==='ready'){text='Ждём, пока соперник расставит бойцов';}
+  else if(S.phase==='play'){text=S.turn==='p'?(S.sel==null?'Твой ход: выбери бойца':'Куда идём?'):(on?'Ход соперника':'Ход бота');}
+  else{text=S.winner==='p'?'Победа! 🎉':(on?'Соперник победил':'Бот победил');go=S.winner==='p';ah=`<button class="btn" id="bAgain">${on?'Реванш':'Сыграть ещё'}</button>`;}
   if(pill.textContent!==text){pill.textContent=text;if(!RM)pill.animate([{transform:'scale(.9)',opacity:.4},{transform:'none',opacity:1}],{duration:260,easing:SPRING});}
   pill.classList.toggle('go',go);
   act.innerHTML=ah; act.hidden=!ah;
-  const on=(id,f)=>{const e=$(id);if(e)e.onclick=f;};
-  on('bShuffle',()=>{giveWeapons(S.cells,'p');S.flip=S.cells.filter(p=>p&&p.side==='p'&&p.kind==='rps').map(p=>p.id);sfx.whoosh();render();});
-  on('bStart',startPlay);
-  on('bAgain',restart);
-  if(S.phase==='play'&&S.turn==='b'){st.className='st on';st.innerHTML='думает <span class="typing"><i></i><i></i><i></i></span>';}
+  const h=(id,f)=>{const e=$(id);if(e)e.onclick=f;};
+  h('bShuffle',()=>{sfx.whoosh();if(on){netSend({t:'shuffle'});return;}giveWeapons(S.cells,'p');S.flip=S.cells.filter(p=>p&&p.side==='p'&&p.kind==='rps').map(p=>p.id);render();});
+  h('bStart',()=>{if(on){netSend({t:'ready'});return;}startPlay();});
+  h('bAgain',on?askRematch:restart);
+  h('bInvite',showInvite);
+  h('bFriend',startFriendGame);
+  const typing='думает <span class="typing"><i></i><i></i><i></i></span>';
+  if(on){
+    if(!NET.ws){st.className='st';st.textContent='нет связи, переподключаюсь…';}
+    else if(S.phase==='wait'){st.className='st';st.textContent='ждём, когда откроет приглашение';}
+    else if(!NET.oppOnline){st.className='st';st.textContent='не в сети';}
+    else if(S.phase==='play'&&S.turn==='b'){st.className='st on';st.innerHTML=typing;}
+    else{st.className='st on';st.textContent='в сети';}
+  }
+  else if(S.phase==='play'&&S.turn==='b'){st.className='st on';st.innerHTML=typing;}
   else if(S.phase==='play'){st.className='st';st.textContent='ждёт твой ход';}
   else if(S.phase==='over'){st.className='st';st.textContent=S.winner==='p'?'проиграл, просит реванш':'победил и доволен';}
   else{st.className='st';st.textContent='в сети, расставил бойцов';}
@@ -718,6 +736,7 @@ async function closeSheet(){
 $('board').addEventListener('click',e=>{
   const el=e.target.closest('.cell');if(!el||S.busy)return;
   const i=+el.dataset.i,p=S.cells[i];
+  if(NET.on){netClick(el,i,p);return;}
   if(S.phase==='flag'){if(p&&p.side==='p'){p.kind='flag';if(!el.matches(':hover'))S.flagAnim=p.id;sfx.tap();buzz(8);log('🚩 Знаменосец выбран','p');S.phase='trap';render();}return;}
   if(S.phase==='trap'){if(p&&p.side==='p'&&p.kind!=='flag'){p.kind='trap';S.trapAnim=p.id;S.trapDig=!el.matches(':hover');giveWeapons(S.cells,'p');S.flip=S.cells.filter(q=>q&&q.side==='p'&&q.kind==='rps').map(q=>q.id);sfx.whoosh();buzz(8);log('🕳️ Ловушка спрятана','p');S.phase='arrange';render();}return;}
   if(S.phase==='arrange'){
@@ -732,7 +751,12 @@ $('board').addEventListener('click',e=>{
 });
 $('bRestart').onclick=restart;
 $('shade').onclick=()=>{}; // sheets close themselves
-function restart(){stopTimer();clearTimeout(botTimer);closeSheet();S=newState();S.busy=false;render();}
+function restartLocal(){stopTimer();clearTimeout(botTimer);closeSheet();S=newState();S.busy=false;NET.sig='';render();}
+async function restart(){
+  if(!NET.on){restartLocal();return;}
+  await openSheet(`<h3>Выйти из игры с другом?</h3><p>Партия с ${esc(NET.opp)} закончится.</p><div class="actions"><button class="btn sec" id="mStay">Остаться</button><button class="btn" id="mLeave">Выйти</button></div>`);
+  $('mStay').onclick=closeSheet;$('mLeave').onclick=async()=>{await closeSheet();netLeave();};
+}
 function startPlay(){S.sel=null;S.phase='play';S.turn='p';log('Бой начался. Ты ходишь первым');sfx.win();startTimer();render();}
 
 /* ---------- Timer ---------- */
@@ -816,7 +840,7 @@ function duelHTML(){
       <div class="dsheet" id="dSh"><img src="${DW.popen}" alt=""></div>
       <div class="dslash" id="dSl"></div>${DFLASH}
     </div></div>
-    <div class="dcap"><span>ты</span><span>бот</span></div>`;
+    <div class="dcap"><span>ты</span><span>${NET.on?esc(NET.opp):'бот'}</span></div>`;
 }
 async function runDuel(wl,wr,res){
   const st=$('dSt'),world=$('dW'),L=$('dL'),R=$('dR'),WL=$('dWL'),WR=$('dWR'),h1=$('dH1'),h2=$('dH2'),sheetEl=$('dSh'),flash=$('dFl'),slash=$('dSl');
@@ -1046,7 +1070,7 @@ async function strike(w,wf,lf){
 }
 function askWeapon(){
   return new Promise(async res=>{
-    await openSheet(`<h3>Выбери новое оружие</h3><p>Бот тоже выбирает, но тайно.</p>
+    await openSheet(`<h3>Выбери новое оружие</h3><p>${NET.on?esc(NET.opp):'Бот'} тоже выбирает, но тайно.</p>
       <div class="pick3">${['r','p','s'].map(w=>`<button class="wbtn" data-w="${w}"><img src="${WIMG[w]}" alt="">${NAME[w]}</button>`).join('')}</div>`);
     const btns=document.querySelectorAll('.wbtn');
     btns.forEach(b=>b.onclick=()=>{sfx.tap();buzz(8);btns.forEach(x=>x.onclick=null);res(b.dataset.w);});
@@ -1095,6 +1119,148 @@ function scoreMove(f,t){
   return s;
 }
 
+/* ---------- Online: play with a friend through the game server ---------- */
+const NET={on:false,ws:null,room:null,token:null,q:Promise.resolve(),opp:'Соперник',oppOnline:false,tick:null,sig:'',holdUntil:0,
+  url:/^(localhost|127\.0\.0\.1)$/.test(location.hostname)?'ws://'+location.hostname+':8790':'wss://game.89-127-208-194.sslip.io',
+  app:''};
+const PHRASES=['👋 Привет!','👍 Хороший ход','😅 Ой…','🤔 Хм…','😎 Держись!','🔥 Вот это бой!','🤝 Спасибо за игру','🔁 Реванш?'];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TGW=()=>{try{const t=window.Telegram&&Telegram.WebApp;return t&&t.initData?t:null;}catch(e){return null;}};
+function myName(){try{const u=TGW()&&TGW().initDataUnsafe.user;if(u&&u.first_name)return u.first_name.slice(0,24);}catch(e){}return 'Игрок';}
+function inviteLink(){return NET.app?NET.app+'?startapp=room-'+NET.room:location.origin+location.pathname+'#room-'+NET.room;}
+function netSend(o){if(NET.ws&&NET.ws.readyState===1)NET.ws.send(JSON.stringify(o));}
+function saveSess(){try{sessionStorage.setItem('fil-net',JSON.stringify({room:NET.room,token:NET.token}));}catch(e){}}
+function clearSess(){try{sessionStorage.removeItem('fil-net');}catch(e){}}
+function netConnect(first){
+  return new Promise((res,rej)=>{
+    let ws;try{ws=new WebSocket(NET.url);}catch(e){rej(e);return;}
+    NET.ws=ws;let opened=false;
+    ws.onopen=()=>{opened=true;ws.send(JSON.stringify(first));res();};
+    ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data);}catch(e){return;}NET.q=NET.q.then(()=>netHandle(m)).catch(e=>console.error(e));};
+    ws.onerror=()=>{if(!opened)rej(new Error('no connection'));};
+    ws.onclose=()=>{if(NET.ws!==ws)return;NET.ws=null;
+      if(NET.on&&NET.room){renderChrome();setTimeout(()=>{if(NET.on&&!NET.ws)netConnect({t:'resume',room:NET.room,token:NET.token}).catch(()=>{});},2000);}};
+  });
+}
+async function goOnline(first){
+  stopTimer();clearTimeout(botTimer);
+  try{await netConnect(first);return true;}
+  catch(e){await openSheet(`<h3>Не удалось подключиться</h3><p>Сервер игры сейчас недоступен. Проверь интернет и попробуй ещё раз.</p><div class="actions"><button class="btn" id="mOk">Понятно</button></div>`);$('mOk').onclick=closeSheet;return false;}
+}
+function netLeave(){
+  netSend({t:'leave'});const ws=NET.ws;NET.ws=null;NET.on=false;NET.room=null;NET.token=null;clearSess();
+  try{ws&&ws.close();}catch(e){}
+  clearInterval(NET.tick);document.body.classList.remove('online');setOpponentHeader();restartLocal();
+}
+function setOpponentHeader(){
+  const nm=$('oppName'),av=$('oppAva'),lb=$('oppLabel');
+  if(NET.on){nm.textContent=NET.opp;av.textContent=(NET.opp[0]||'?').toUpperCase();lb.textContent=NET.opp;}
+  else{nm.textContent='Бот · Флаг и ловушка';av.textContent='Б';lb.textContent='Бот';}
+}
+function netTick(){clearInterval(NET.tick);if(S.phase!=='play')return;NET.tick=setInterval(()=>{if(S.time>0){S.time--;renderClock();}},1000);}
+async function netHandle(m){
+  if(m.t==='joined'){NET.on=true;NET.room=m.room;NET.token=m.token;saveSess();document.body.classList.add('online');setOpponentHeader();return;}
+  if(m.t==='error'){
+    if(m.fatal){NET.on=false;clearSess();const ws=NET.ws;NET.ws=null;try{ws&&ws.close();}catch(e){}document.body.classList.remove('online');setOpponentHeader();restartLocal();}
+    await openSheet(`<h3>Не получилось</h3><p>${esc(m.msg)}</p><div class="actions"><button class="btn" id="mOk">Понятно</button></div>`);$('mOk').onclick=closeSheet;return;}
+  if(m.t==='opp'){const was=NET.oppOnline;NET.opp=m.name||'Соперник';NET.oppOnline=!!m.online;setOpponentHeader();
+    if(S&&S.phase!=='wait'&&was!==NET.oppOnline){log(esc(NET.opp)+(NET.oppOnline?' снова в сети':' — нет связи'));renderChat();}
+    renderChrome();return;}
+  if(m.t==='say'){if(PHRASES[m.k]){log(PHRASES[m.k],'b');renderChat();sfx.tap();buzz(8);}return;}
+  if(m.t==='state')return applyState(m);
+  if(m.t==='battle')return netBattle(m);
+  if(m.t==='pick'){const w=await askWeapon();netSend({t:'pick',w});await openSheet(`<h3>Ждём соперника…</h3><p>${esc(NET.opp)} тоже выбирает оружие.</p>`);return;}
+}
+async function applyState(v){
+  const prev=S,same=prev&&prev.game===v.game;
+  const st={game:v.game,cells:v.cells,phase:v.phase,turn:v.turn,sel:null,log:same?prev.log:[],seq:same?prev.seq:0,winner:v.winner,
+    time:v.left,last:v.last,showAll:v.phase==='over',moves:v.moves,flip:[],busy:false,reason:v.reason};
+  if(same&&prev.phase===v.phase&&prev.sel!=null&&v.cells[prev.sel]&&v.cells[prev.sel].side==='p')st.sel=prev.sel;
+  if(same)v.cells.forEach(p=>{if(!p)return;const o=prev.cells.find(q=>q&&q.id===p.id);
+    if(o&&((p.side==='b'&&p.rev&&!o.rev)||(p.side==='p'&&p.w&&p.w!==o.w)))st.flip.push(p.id);});
+  const phaseChanged=!same||prev.phase!==v.phase, moved=same&&prev.last!==v.last&&v.phase==='play';
+  S=st;
+  if(!same&&prev&&prev.game&&NET.on&&prev.phase==='over'){log('Новая партия!');}
+  if(phaseChanged)await onPhase(v);
+  if(moved)sfx.move();
+  netTick();
+  const sig=JSON.stringify([v.cells,v.phase,v.turn]);
+  const draw=()=>{if(NET.sig!==sig){NET.sig=sig;renderBoard();}renderChrome();renderChat();};
+  const wait_=NET.holdUntil-Date.now();
+  if(wait_>0)setTimeout(draw,wait_);else draw();
+}
+async function onPhase(v){
+  if(v.phase==='wait'){await showInvite();return;}
+  if(v.phase==='flag'){await closeSheet();log(esc(NET.opp)+' в игре! Расставь бойцов');sfx.win();return;}
+  if(v.phase==='ready'){log('Ты готов. Ждём, пока '+esc(NET.opp)+' расставит бойцов');return;}
+  if(v.phase==='play'){await closeSheet();log(v.turn==='p'?'Бой начался. Ты ходишь первым':'Бой начался. Первым ходит '+esc(NET.opp));sfx.win();return;}
+  if(v.phase==='over'){
+    const won=v.winner==='p';log(esc(v.reason));
+    if(won){confetti();sfx.win();}else sfx.lose();
+    setTimeout(async()=>{
+      await openSheet(`<h3>${won?'Победа! 🎉':'Поражение'}</h3><p>${esc(v.reason)} Ходов за партию: ${v.moves}.</p>
+        <div class="actions"><button class="btn sec" id="mLook">Посмотреть доску</button><button class="btn" id="mRe">Реванш</button></div>`);
+      $('mLook').onclick=closeSheet;$('mRe').onclick=askRematch;
+    },RM?0:900);
+  }
+}
+async function askRematch(){netSend({t:'rematch'});await openSheet(`<h3>Реванш!</h3><p>Ждём, когда ${esc(NET.opp)} тоже нажмёт «Реванш».</p><div class="actions"><button class="btn sec" id="mExit">Выйти</button></div>`);$('mExit').onclick=async()=>{await closeSheet();netLeave();};}
+async function showInvite(){
+  const link=inviteLink(),tg=TGW();
+  await openSheet(`<h3>Комната ${esc(NET.room)}</h3><p>Отправь приглашение. Игра начнётся, как только друг откроет ссылку.</p>
+    <input class="invite" id="invLink" readonly value="${esc(link)}" aria-label="Ссылка-приглашение">
+    <div class="actions">${tg?'<button class="btn" id="mShare">Отправить в Telegram</button>':''}<button class="btn${tg?' sec':''}" id="mCopy">Скопировать ссылку</button></div>
+    <div class="actions"><button class="btn sec" id="mCancel">Отмена</button></div>`);
+  if(tg)$('mShare').onclick=()=>{try{tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent('Сыграем во «Флаг и ловушка»? Жми на ссылку'));}catch(e){}};
+  $('mCopy').onclick=async()=>{const inp=$('invLink');try{await navigator.clipboard.writeText(link);$('mCopy').textContent='Скопировано ✓';}catch(e){inp.focus();inp.select();$('mCopy').textContent='Выдели и скопируй';}};
+  $('mCancel').onclick=async()=>{await closeSheet();netLeave();};
+}
+async function netBattle(m){
+  S.busy=true;S.sel=null;
+  const a=m.a,d=m.d;
+  await clash(a,d,m.type);
+  if(m.type==='tie'){log(`Ничья: ${ICON[a.w]} на ${ICON[d.w]}. Переигровка`);renderChat();return;}
+  if(m.type==='flag'){dust(chipEl(m.to),a.side==='p'?BOT:ME);}
+  else if(m.type==='trap'){dust(chipEl(m.from),a.side==='p'?ME:BOT);shake($('board'));
+    log(a.side==='p'?'Твой боец попал в ловушку 🕳️':esc(NET.opp)+' попал в твою ловушку! 🕳️',a.side==='p'?'b':'p');}
+  else{const aw=m.type==='att',win=aw?a:d,lose=aw?d:a;
+    log((win.side==='p'?'Есть! ':'Ох! ')+`${ICON[win.w]} ${CAP[win.w]} ${VERB[win.w]} ${ICON[lose.w]} ${ACC[lose.w]}`,win.side);
+    dust(chipEl(aw?m.to:m.from),lose.side==='p'?ME:BOT);}
+  renderChat();await wait(RM?0:220);
+}
+function netClick(el,i,p){
+  if(S.phase==='flag'){if(p&&p.side==='p'){p.kind='flag';if(!el.matches(':hover'))S.flagAnim=p.id;sfx.tap();buzz(8);S.phase='trap';NET.holdUntil=Date.now()+900;render();netSend({t:'flag',i});}return;}
+  if(S.phase==='trap'){if(p&&p.side==='p'&&p.kind!=='flag'){p.kind='trap';S.trapAnim=p.id;S.trapDig=!el.matches(':hover');sfx.whoosh();buzz(8);S.phase='arrange';NET.holdUntil=Date.now()+(S.trapDig?2000:1500);render();netSend({t:'trap',i});}return;}
+  if(S.phase==='arrange'){
+    if(!p||p.side!=='p')return;
+    if(S.sel==null)S.sel=i;else if(S.sel===i)S.sel=null;else{const a=S.sel,t=S.cells[a];S.cells[a]=p;S.cells[i]=t;S.sel=null;sfx.move();netSend({t:'swap',a,b:i});}
+    sfx.tap();render();return;
+  }
+  if(S.phase==='play'&&S.turn==='p'){
+    if(p&&p.side==='p'){S.sel=(S.sel===i||!movesFrom(i).length)?null:i;sfx.tap();buzz(5);render();return;}
+    if(S.sel!=null&&movesFrom(S.sel).includes(i)){const f=S.sel;S.sel=null;S.busy=true;renderBoard();netSend({t:'move',from:f,to:i});}
+  }
+}
+function renderQuick(){const q=$('quick');if(!q||q.dataset.ready)return;q.dataset.ready='1';
+  q.innerHTML=PHRASES.map((t,k)=>`<button type="button" data-k="${k}">${t}</button>`).join('');
+  q.onclick=e=>{const b=e.target.closest('button');if(!b||!NET.on)return;const k=+b.dataset.k;netSend({t:'say',k});log(PHRASES[k],'p');renderChat();sfx.tap();};}
+const SITE='https://dmitridemidov.github.io/flag-i-lovushka/';
+async function startFriendGame(){
+  if(!/(^|\.)github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname)){
+    await openSheet(`<h3>Игра с другом</h3><p>Здесь подключиться к серверу игры нельзя. Играть вдвоём можно на сайте игры или в Telegram:</p>
+      <input class="invite" readonly value="${SITE}" aria-label="Адрес игры"><div class="actions"><a class="btn" href="${SITE}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Открыть сайт игры</a><button class="btn sec" id="mOk">Закрыть</button></div>`);
+    $('mOk').onclick=closeSheet;return;}
+  goOnline({t:'create',name:myName()});
+}
+function bootOnline(){
+  renderQuick();
+  let room=null;
+  const hm=location.hash.match(/^#room-([A-Z0-9]{5})$/i);if(hm)room=hm[1];
+  try{const sp=TGW()&&TGW().initDataUnsafe.start_param;const mm=sp&&String(sp).match(/^room-([A-Z0-9]{5})$/i);if(mm)room=mm[1];}catch(e){}
+  if(room){try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}goOnline({t:'join',room:room.toUpperCase(),name:myName()});return;}
+  try{const s=JSON.parse(sessionStorage.getItem('fil-net')||'null');if(s&&s.room&&s.token)goOnline({t:'resume',room:s.room,token:s.token});}catch(e){}
+}
+
 /* ---------- Boot (keeps a running game across page updates) ---------- */
 function start(data){
   soundIcon();
@@ -1103,6 +1269,7 @@ function start(data){
   S.busy=false;S.botFrom=null;S.flip=S.flip||[];
   render();
   if(S.phase==='play'){if(S.turn==='b')botTimer=setTimeout(botTurn,600);else startTimer();}
+  bootOnline();
 }
 window.claude?.hot?.snapshot?.(()=>({S}));
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
